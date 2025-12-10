@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vòng Quay Du Lịch Random</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f0f2f5;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+        }
+
+        .wheel-container {
+            position: relative;
+            width: 350px;
+            height: 350px;
+            margin-bottom: 30px;
+        }
+
+        /* Mũi tên chỉ định */
+        .pointer {
+            position: absolute;
+            top: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 20px solid transparent;
+            border-right: 20px solid transparent;
+            border-top: 30px solid #ff4757;
+            z-index: 10;
+        }
+
+        /* Vòng quay */
+        .wheel {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: 5px solid #fff;
+            box-shadow: 0 0 15px rgba(0,0,0,0.2);
+            position: relative;
+            overflow: hidden;
+            transition: transform 4s cubic-bezier(0.17, 0.67, 0.12, 0.99); /* Hiệu ứng quay chậm dần */
+        }
+
+        /* Các ô trên vòng quay */
+        .segment {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            width: 50%;
+            height: 50%;
+            transform-origin: bottom left;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-sizing: border-box;
+        }
+
+        /* Chữ trong ô */
+        .segment span {
+            display: block;
+            transform: rotate(45deg) translate(20px, 100px); /* Căn chỉnh chữ */
+            font-weight: bold;
+            color: white;
+            font-size: 14px;
+            text-align: right;
+            width: 150px; 
+            padding-right: 20px;
+        }
+
+        #spinBtn {
+            padding: 15px 40px;
+            font-size: 18px;
+            background-color: #2ed573;
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            transition: transform 0.2s;
+        }
+
+        #spinBtn:hover {
+            background-color: #26af61;
+            transform: scale(1.05);
+        }
+
+        #spinBtn:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        #result {
+            margin-top: 20px;
+            font-size: 24px;
+            font-weight: bold;
+            color: #333;
+            min-height: 36px;
+        }
+
+        /* Màu sắc cho từng loại ô */
+        .seg-can-gio { background-color: #3742fa; } /* Xanh dương */
+        .seg-tien-giang { background-color: #ff4757; } /* Đỏ */
+        .seg-vung-tau { background-color: #ffa502; } /* Cam vàng */
+
+        /* Kẻ vạch ngăn cách (nếu cần) - dùng border của segment */
+        .segment {
+            border-left: 1px solid rgba(255,255,255,0.3);
+        }
+
+    </style>
+</head>
+<body>
+
+    <h1>Đi đâu chơi đây?</h1>
+
+    <div class="wheel-container">
+        <div class="pointer"></div>
+        <div class="wheel" id="wheel">
+            </div>
+    </div>
+
+    <button id="spinBtn" onclick="spinWheel()">QUAY NGAY</button>
+    <div id="result"></div>
+
+    <script>
+        // Cấu hình danh sách địa điểm theo yêu cầu
+        // 8 Cần Giờ, 1 Tiền Giang, 1 Vũng Tàu = 10 items
+        const rawItems = [
+            { text: "Cần Giờ", type: "can-gio" },
+            { text: "Cần Giờ", type: "can-gio" },
+            { text: "Cần Giờ", type: "can-gio" },
+            { text: "Cần Giờ", type: "can-gio" },
+            { text: "Cần Giờ", type: "can-gio" },
+            { text: "Cần Giờ", type: "can-gio" },
+            { text: "Tiền Giang", type: "tien-giang" }, // Item hiếm
+            { text: "Cần Giờ", type: "can-gio" },
+            { text: "Cần Giờ", type: "can-gio" },
+            { text: "Vũng Tàu", type: "vung-tau" }      // Item hiếm
+        ];
+
+        const wheel = document.getElementById('wheel');
+        const spinBtn = document.getElementById('spinBtn');
+        const resultDisplay = document.getElementById('result');
+        
+        let currentRotation = 0;
+        const totalSegments = rawItems.length;
+        const segmentAngle = 360 / totalSegments;
+
+        // Hàm tạo giao diện vòng quay
+        function createWheel() {
+            rawItems.forEach((item, index) => {
+                const segment = document.createElement('div');
+                segment.className = `segment seg-${item.type}`;
+                
+                // Xoay ô vào đúng vị trí
+                // Logic: 360 / 10 = 36 độ mỗi ô
+                // Chúng ta dùng skewY để tạo hình rẻ quạt (hoặc dùng clip-path), 
+                // nhưng ở đây dùng cách transform đơn giản cho 10 ô:
+                
+                // Lưu ý: CSS vẽ rẻ quạt bằng div hình chữ nhật xoay khá phức tạp.
+                // Để đơn giản và đẹp, tôi dùng conic-gradient trong thực tế, 
+                // nhưng để gắn chữ vào, ta dùng cách xoay div tuyệt đối:
+                
+                const rotateAngle = index * segmentAngle;
+                
+                // Dùng clip-path để cắt hình rẻ quạt chính xác 36 độ (10 phần)
+                // Polygon tính toán cho góc 36 độ
+                // Tuy nhiên cách đơn giản nhất cho người mới là dùng transform xoay
+                // và overflow hidden của hình tròn cha.
+                // Ở đây tôi dùng kỹ thuật Clip-path đơn giản hóa:
+                
+                segment.style.transform = `rotate(${rotateAngle}deg) skewY(-54deg)`; 
+                // 90 - 36 = 54 độ skew
+                
+                // Tạo thẻ span chứa chữ, xoay ngược lại để chữ dễ đọc
+                const textSpan = document.createElement('span');
+                textSpan.innerText = item.text;
+                // Căn chỉnh chữ khớp với độ nghiêng
+                textSpan.style.transform = `skewY(54deg) rotate(${segmentAngle / 2}deg)`;
+                
+                segment.appendChild(textSpan);
+                wheel.appendChild(segment);
+            });
+        }
+
+        function spinWheel() {
+            // Khóa nút bấm
+            spinBtn.disabled = true;
+            resultDisplay.innerText = "Đang quay...";
+            resultDisplay.style.color = "#333";
+
+            // Tính toán số vòng quay (quay ít nhất 5 vòng = 1800 độ) + random vị trí dừng
+            // Random từ 0 đến 360 độ
+            const randomDegree = Math.floor(Math.random() * 360);
+            
+            // Tổng độ xoay = Giá trị hiện tại + 5 vòng quay + độ random
+            // Thêm 1800 để đảm bảo quay nhanh
+            const spinAmount = 1800 + randomDegree; 
+            
+            currentRotation += spinAmount;
+
+            // Áp dụng CSS transform
+            wheel.style.transform = `rotate(-${currentRotation}deg)`;
+
+            // Xử lý kết quả sau khi quay xong (4 giây khớp với CSS transition)
+            setTimeout(() => {
+                showResult(currentRotation);
+                spinBtn.disabled = false;
+            }, 4000);
+        }
+
+        function showResult(rotation) {
+            // Tính góc thực tế sau khi quay (mod 360)
+            const actualDeg = rotation % 360;
+            
+            // Mũi tên chỉ vào góc 0 (ở trên cùng).
+            // Vì vòng quay xoay ngược chiều kim đồng hồ (hoặc cùng chiều), ta phải tính lại index.
+            // Công thức tính index dựa trên góc dừng:
+            
+            const index = Math.floor((360 - actualDeg + (segmentAngle / 2)) % 360 / segmentAngle);
+            
+            // Do mảng 0 bắt đầu từ bên phải (3 giờ) hoặc trên (12h) tùy CSS,
+            // nhưng với cách setup hiện tại, ta lấy item tương ứng.
+            // Cách đơn giản nhất: Logic xoay.
+            // Nếu xoay 0 độ -> Item 0 (hoặc item cuối tùy trục).
+            // Ta lấy item dựa trên tính toán thực tế:
+            
+            // Hiệu chỉnh một chút để chính xác với mũi tên ở trên cùng (Top)
+            // Góc của mỗi item là 36 độ.
+            // Mũi tên trỏ vào vị trí 90 độ (hoặc 270 độ tùy trục tọa độ web).
+            // Ta dùng công thức map index đơn giản:
+            
+            // Logic lấy phần dư:
+            const winningIndex = Math.floor((actualDeg) / segmentAngle);
+            
+            // Do vòng quay xoay chiều âm (rotate -), thứ tự mảng sẽ đảo ngược khi gặp kim chỉ.
+            // Chúng ta lấy (Total - Index) % Total
+            const finalIndex = (totalSegments - winningIndex) % totalSegments;
+
+            const winner = rawItems[finalIndex];
+
+            resultDisplay.innerText = `Chúc mừng! Bạn sẽ đi: ${winner.text}`;
+            
+            if (winner.text === "Tiền Giang" || winner.text === "Vũng Tàu") {
+                resultDisplay.style.color = "#d63031"; // Màu đỏ rực rỡ cho giải hiếm
+                confettiEffect(); // Giả lập hiệu ứng (nếu có thư viện, ở đây đổi màu thôi)
+            } else {
+                resultDisplay.style.color = "#3742fa";
+            }
+        }
+
+        // Khởi tạo vòng quay
+        createWheel();
+
+        // Hàm hiệu ứng đơn giản (đổi màu nền chớp nháy) khi trúng giải đặc biệt
+        function confettiEffect() {
+            let count = 0;
+            const interval = setInterval(() => {
+                document.body.style.backgroundColor = count % 2 === 0 ? "#ffeaa7" : "#f0f2f5";
+                count++;
+                if (count > 5) {
+                    clearInterval(interval);
+                    document.body.style.backgroundColor = "#f0f2f5";
+                }
+            }, 200);
+        }
+    </script>
+</body>
+</html>
